@@ -22,6 +22,9 @@ app = Dash(
     external_stylesheets=[dbc.themes.BOOTSTRAP],
 )
 
+# ✅ NECESSÁRIO PARA O RENDER / GUNICORN
+server = app.server
+
 app.index_string = """
 <!DOCTYPE html>
 <html>
@@ -72,9 +75,7 @@ def load_data():
 
     return df
 
-
 df = load_data()
-df.to_csv("data.csv", index=False)
 
 # ---------------------------------------------------------------
 # IDENTIFICAR PERGUNTA 2 (perfil)
@@ -165,15 +166,12 @@ app.layout = dbc.Container([
 def atualizar(ano, pergunta):
     dff = df.copy()
 
-    # FILTRO
     if ano:
         dff = dff[dff["ANO_EXTRAIDO"] == ano]
 
     series = dff[pergunta].astype(str).fillna("Não informado")
 
-    # -------------------------------------
-    # SEPARAR RESPOSTAS MÚLTIPLAS
-    # -------------------------------------
+    # Respostas múltiplas
     respostas_list = []
     for item in series:
         partes = [p.strip() for p in str(item).split(",")]
@@ -185,129 +183,18 @@ def atualizar(ano, pergunta):
 
     categorias = contagem["categoria"].tolist()
 
-    # -------------------------------------
-    # MATRIZ PARA HEATMAP
-    # -------------------------------------
+    # Heatmap
     matriz = pd.DataFrame(0, index=categorias, columns=categorias)
-
     for grupo in respostas_list:
         for a in grupo:
             for b in grupo:
                 matriz.loc[a, b] += 1
 
-    # -------------------------------------
-    # GRÁFICO DE TENDÊNCIA (por turma, em %)
-    # -------------------------------------
-
+    # Tendência
     def quebrar_texto(texto, largura=60):
         palavras = texto.split()
         linhas = []
         atual = ""
-
         for palavra in palavras:
             if len(atual) + len(palavra) + 1 <= largura:
-                atual += " " + palavra if atual else palavra
-            else:
-                linhas.append(atual)
-                atual = palavra
-        linhas.append(atual)
-        return "<br>".join(linhas)
-
-
-    tendencia_data = []
-
-    turmas_validas = sorted(df["ANO_EXTRAIDO"].dropna().unique())
-
-    for turma in turmas_validas:
-        df_turma = df[df["ANO_EXTRAIDO"] == turma]
-        lista_turma = df_turma[pergunta].astype(str)
-
-        respostas_turma = []
-        for item in lista_turma:
-            partes = [p.strip() for p in str(item).split(",")]
-            respostas_turma.extend(partes)
-
-        total_respostas_turma = len(respostas_turma)
-
-        # calcular porcentagens
-        cont = pd.Series(respostas_turma).value_counts(normalize=True) * 100
-        cont = cont.reset_index()
-        cont.columns = ["Resposta", "Porcentagem"]
-        cont["Turma"] = turma
-
-        tendencia_data.append(cont)
-
-    tendencia_df = pd.concat(tendencia_data, ignore_index=True)
-
-    fig_tendencia = px.line(
-    tendencia_df,
-    x="Turma",
-    y="Porcentagem",
-    color="Resposta",
-    markers=True,
-    )
-
-    # Adicionar título + pergunta analisada embaixo
-    titulo_formatado = quebrar_texto(pergunta, 120)
-
-    fig_tendencia.update_layout(
-    font=dict(size=9),
-
-    title={
-        "text": f"Tendência das Respostas por Turma (em %)<br><sup>{titulo_formatado}</sup>",
-        "x": 0
-    }
-    )
-
-
-    # -------------------------------------
-    # PALETA
-    # -------------------------------------
-    palette = [
-        "#1f77b4","#aec7e8","#ff7f0e","#ffbb78","#2ca02c",
-        "#98df8a","#d62728","#ff9896","#9467bd","#c5b0d5",
-        "#8c564b","#c49c94","#e377c2","#f7b6d2","#7f7f7f",
-        "#c7c7c7","#bcbd22","#dbdb8d","#17becf","#9edae5"
-    ]
-
-    # -------------------------------------
-    # BARRAS
-    # -------------------------------------
-    fig_bar = px.bar(
-        contagem,
-        x="categoria",
-        y="quantidade",
-        text="quantidade",
-        color="categoria",
-        color_discrete_sequence=palette
-    )
-
-    # -------------------------------------
-    # PIZZA
-    # -------------------------------------
-    fig_pie = px.pie(
-        contagem,
-        names="categoria",
-        values="quantidade",
-        color="categoria",
-        color_discrete_sequence=palette
-    )
-
-    # -------------------------------------
-    # HEATMAP
-    # -------------------------------------
-    fig_heat = px.imshow(
-        matriz,
-        text_auto=True,
-        color_continuous_scale="Blues",
-        title="Mapa de Co-ocorrência das Respostas",
-        aspect="auto"
-    )
-
-    return fig_bar, fig_pie, fig_heat, fig_tendencia
-
-# ---------------------------------------------------------------
-# EXECUÇÃO
-# ---------------------------------------------------------------
-if __name__ == "__main__":
-    app.run(debug=True)
+                atual += " " + palavra if atual else
